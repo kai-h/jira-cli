@@ -64,9 +64,18 @@ node jira.cjs transition PROJ-42 "In Progress"
 # Close with a comment
 node jira.cjs close PROJ-42 "Fixed in v1.2.3"
 
-# Link two tickets
+# Link two tickets. The command reads left to right, so each of these
+# records "PROJ-42 is blocked by PROJ-38" (and "PROJ-38 blocks PROJ-42"):
 node jira.cjs link PROJ-42 "is blocked by" PROJ-38
+node jira.cjs link PROJ-38 blocks PROJ-42
 ```
+
+`link A <link-type> B` means "A <link-type> B". The link type can be the
+type's name (`Blocks`), its outward phrase (`blocks`) or its inward phrase
+(`is blocked by`). The name and the outward phrase both read from A, so
+`link A Blocks B` also means "A blocks B". For a type whose two phrases are
+the same, such as `relates to`, the order does not matter. Run with an
+unknown type to list the ones your site has.
 
 # Further Reading
 

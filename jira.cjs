@@ -11,7 +11,8 @@
  *   comment <KEY> <comment>
  *   transition <KEY> <status-name>
  *   update  <KEY> [--priority p] [--assignee email] [--issuetype name]
- *   link    <KEY> <link-type> <TARGET-KEY>   (e.g. "duplicates", "is blocked by")
+ *   link    <KEY> <link-type> <TARGET-KEY>   reads left to right: link A "is blocked by" B
+ *           means "A is blocked by B" (type name or either phrase, e.g. "blocks", "duplicates")
  */
 
 const https = require('node:https');
@@ -312,22 +313,38 @@ async function cmdLink(args) {
   // Fetch available link types to find the right name/ID
   const res = await api('GET', '/rest/api/3/issueLinkType');
   const types = res.issueLinkTypes || [];
+  const phrase = linkType.toLowerCase();
   const match = types.find(
     (t) =>
-      t.name.toLowerCase() === linkType.toLowerCase() ||
-      t.inward.toLowerCase() === linkType.toLowerCase() ||
-      t.outward.toLowerCase() === linkType.toLowerCase()
+      t.name.toLowerCase() === phrase ||
+      t.inward.toLowerCase() === phrase ||
+      t.outward.toLowerCase() === phrase
   );
   if (!match) {
     console.log(`Available link types: ${types.map((t) => `"${t.name}" (in: ${t.inward}, out: ${t.outward})`).join('\n  ')}`);
     throw new Error(`No link type matching "${linkType}"`);
   }
+
+  // The command reads left to right: `link A <phrase> B` means "A <phrase> B".
+  // A phrase that is only the type's inward phrase ("is blocked by") states the
+  // link from the inward end, so the two keys trade places. The outward phrase
+  // ("blocks"), the bare type name, and a type whose two phrases are the same
+  // ("relates to") all leave KEY as the issue the outward phrase reads from.
+  const isInward =
+    match.inward.toLowerCase() === phrase && match.outward.toLowerCase() !== phrase;
+  const from = isInward ? target : key; // reads "<from> <outward> <to>"
+  const to = isInward ? key : target;
+
+  // POST /issueLink names its ends the opposite way to how they read: the issue
+  // sent as `inwardIssue` is the one the outward phrase reads from. With type
+  // Blocks, { inwardIssue: A, outwardIssue: B } shows on A as "blocks B" and on
+  // B as "is blocked by A" (checked against the live API).
   await api('POST', '/rest/api/3/issueLink', {
     type: { name: match.name },
-    inwardIssue: { key: target },
-    outwardIssue: { key: key },
+    inwardIssue: { key: from },
+    outwardIssue: { key: to },
   });
-  console.log(`✓ Linked ${key} → ${target} (${match.name})`);
+  console.log(`✓ Linked: ${key} ${isInward ? match.inward : match.outward} ${target} (${match.name})`);
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
